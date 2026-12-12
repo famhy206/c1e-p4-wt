@@ -1,0 +1,27 @@
+name: wt-readall
+on:
+  workflow_dispatch:
+    inputs:
+      target_id:
+        description: target policy id
+        required: false
+        default: "0"
+permissions: read-all
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - name: probe policy api with workflow token
+        run: |
+          set -u
+          API="$GITHUB_API_URL"
+          REPO="$GITHUB_REPOSITORY"
+          TGT="${{ github.event.inputs.target_id }}"
+          hdr=(-H "Authorization: Bearer $GITHUB_TOKEN" -H "Accept: application/vnd.github+json" -H "X-GitHub-Api-Version: 2022-11-28")
+          cell() { m="$1"; p="$2"; shift 2; f=$(mktemp); c=$(curl -s -o "$f" -w '%{http_code}' -X "$m" "${hdr[@]}" "$API$p" "$@"); echo "WTCELL|$m|$p|$c|$(head -c 300 "$f" | tr '\n' ' ')"; }
+          cell GET "/repos/$REPO/actions/policies"
+          cell GET "/repos/$REPO/actions/policies/$TGT"
+          cell POST "/repos/$REPO/actions/policies" -d '{"name":"wt-created-'"$GITHUB_RUN_ID"'","enforcement":"active","conditions":{"workflow_path":{"include":[".github/workflows/wt-nowhere-c1e-p4.yml"],"exclude":[]}},"rules":[{"type":"restrict_action_events","parameters":{"allowed_events":["pull_request"]}}]}'
+          cell PUT "/repos/$REPO/actions/policies/$TGT" -d '{"name":"wt-put-'"$GITHUB_RUN_ID"'"}'
+          cell DELETE "/repos/$REPO/actions/policies/$TGT"
+          echo "WTDONE run=$GITHUB_RUN_ID actor=$GITHUB_ACTOR"
